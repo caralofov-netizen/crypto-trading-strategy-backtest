@@ -1,163 +1,175 @@
-# ₿ Crypto Trading Strategy Backtest — RSI × Bollinger Bands × ATR
+<div dir="rtl">
 
-An algorithmic trading strategy for **Bitcoin (BTC/USDT, 1-hour candles)** that combines three technical indicators — **RSI**, **Bollinger Bands** and **ATR** — and evaluates it with [`backtesting.py`](https://kernc.github.io/backtesting.py/) across **bullish, bearish and sideways** market regimes, followed by parameter optimization on the combined dataset.
+# ₿ بک‌تست استراتژی معاملاتی رمزارز — RSI × باندهای بولینگر × ATR
 
-> Final project for the *Computer Programming* course — Department of Industrial & Systems Engineering, Spring 2025 (1404).
-> Full write-up (Persian): [`docs/Strategy_Report.docx`](docs/Strategy_Report.docx)
+یک استراتژی معاملاتی الگوریتمی برای **بیت‌کوین (BTC/USDT، کندل‌های یک‌ساعته)** که سه اندیکاتور تحلیل تکنیکال یعنی **RSI**، **باندهای بولینگر** و **ATR** را ترکیب می‌کند و با کتابخانه‌ی [`backtesting.py`](https://kernc.github.io/backtesting.py/) در سه وضعیت **صعودی، نزولی و نوسانی (رنج)** بازار ارزیابی می‌شود. در پایان، پارامترهای استراتژی روی داده‌ی تلفیقی بهینه‌سازی شده‌اند.
 
----
-
-## 📌 Highlights
-
-- **Mean-reversion strategy** built as a clean, configurable `Strategy` class
-- **Dynamic risk management** — stop-loss and take-profit scale with market volatility (ATR multiples)
-- **Regime analysis** — separate backtests on upward, downward and sideways BTC periods
-- **Random-search optimization** over 7 parameters, maximizing total return
-- **Robust data pipeline** — column validation, type coercion, NaN/∞ checks, optional resampling to 1h
-- **Rich outputs** — metrics CSV, equity curves, trade-return boxplots, correlation heatmap and an interactive HTML chart
+> پروژه‌ی پایانی درس **برنامه‌نویسی کامپیوتر** — دانشکده‌ی مهندسی، گروه مهندسی صنایع و سیستم‌ها، ترم بهار ۱۴۰۴
+> گزارش کامل پروژه: [`docs/Strategy_Report.docx`](docs/Strategy_Report.docx)
 
 ---
 
-## 🧠 Strategy Logic
+## 📌 ویژگی‌های کلیدی
 
-| Component | Role |
+- **استراتژی بازگشت به میانگین (Mean Reversion)** در قالب یک کلاس `Strategy` تمیز و قابل تنظیم
+- **مدیریت ریسک پویا** — حد ضرر و حد سود متناسب با نوسان بازار و بر اساس مضربی از ATR تعیین می‌شوند
+- **تحلیل وضعیت‌های بازار** — بک‌تست جداگانه روی دوره‌های صعودی، نزولی و نوسانی بیت‌کوین
+- **بهینه‌سازی با جست‌وجوی تصادفی** روی ۷ پارامتر با هدف بیشینه‌کردن بازده کل
+- **پایپ‌لاین داده‌ی مقاوم** — بررسی نام ستون‌ها، تبدیل نوع داده، کنترل مقادیر NaN و بی‌نهایت و امکان تبدیل تایم‌فریم به یک ساعت
+- **خروجی‌های کامل** — فایل CSV شاخص‌ها، نمودار رشد سرمایه، باکس‌پلات بازده معاملات، هیت‌مپ همبستگی و نمودار تعاملی HTML
+
+---
+
+## 🧠 منطق استراتژی
+
+| جزء | نقش |
 |---|---|
-| **Bollinger Bands** (window 20, 2σ) | Detects price stretching away from its moving average |
-| **RSI** (period 14) | Momentum filter that confirms entries and triggers exits |
-| **ATR** (period 14) | Sets volatility-adjusted stop-loss / take-profit levels |
+| **باندهای بولینگر** (پنجره‌ی ۲۰، ۲ انحراف معیار) | تشخیص فاصله‌گرفتن غیرعادی قیمت از میانگین متحرک |
+| **RSI** (دوره‌ی ۱۴) | فیلتر مومنتوم برای تأیید ورود و صدور سیگنال خروج |
+| **ATR** (دوره‌ی ۱۴) | تعیین سطوح حد ضرر و حد سود متناسب با نوسان |
 
-**Entry rules**
-- 🟢 **Long** — close crosses back *above* the lower band **and** RSI > `rsi_buy_threshold` (40)
-- 🔴 **Short** — close crosses back *below* the upper band **and** RSI < `rsi_sell_threshold` (60)
+**قوانین ورود**
+- 🟢 **خرید (Long)** — قیمت بسته‌شدن از پایین به بالای باند پایین برگردد **و** RSI بیشتر از `rsi_buy_threshold` (۴۰) باشد
+- 🔴 **فروش (Short)** — قیمت بسته‌شدن از بالا به زیر باند بالا برگردد **و** RSI کمتر از `rsi_sell_threshold` (۶۰) باشد
 
-**Exit rules**
-- Stop-loss = `1.5 × ATR`, take-profit = `2.5 × ATR` from the entry price
-- Longs are closed when RSI > 70, shorts when RSI < 30
+**قوانین خروج**
+- حد ضرر = `1.5 × ATR` و حد سود = `2.5 × ATR` نسبت به قیمت ورود
+- پوزیشن خرید وقتی RSI بالای ۷۰ برود و پوزیشن فروش وقتی RSI زیر ۳۰ بیاید بسته می‌شود
 
-**Backtest settings:** initial cash $1,000,000 · commission 0.1% · position size 10% · exclusive orders.
+**تنظیمات بک‌تست:** سرمایه‌ی اولیه ۱٬۰۰۰٬۰۰۰ دلار · کارمزد ۰٫۱٪ · حجم هر پوزیشن ۱۰٪ · سفارش‌های انحصاری (exclusive orders)
 
 ---
 
-## 📊 Market Regimes
+## 📊 وضعیت‌های بازار
 
-| Regime | Period | Data file |
+| وضعیت | بازه‌ی زمانی | فایل داده |
 |---|---|---|
-| 📉 Downward | 2021-11-10 → 2022-11-10 | `data/btc-downward.csv` (resampled to 1h) |
-| 📈 Upward | 2023-03-15 → 2024-03-15 | `data/btc-upward.csv` |
-| ↔️ Sideways | 2022-08-01 → 2023-08-01 | `data/btc-sideways.csv` |
-| ⚙️ Optimization | All three combined | — |
+| 📉 نزولی | 2021-11-10 تا 2022-11-10 | `data/btc-downward.csv` (تبدیل‌شده به ۱ ساعته) |
+| 📈 صعودی | 2023-03-15 تا 2024-03-15 | `data/btc-upward.csv` |
+| ↔️ نوسانی | 2022-08-01 تا 2023-08-01 | `data/btc-sideways.csv` |
+| ⚙️ بهینه‌سازی | ترکیب هر سه دوره | — |
 
-All CSVs use the columns `Timestamp, Open, High, Low, Close, Volume`.
+ستون‌های همه‌ی فایل‌های CSV: `Timestamp, Open, High, Low, Close, Volume`
 
 ---
 
-## ⚙️ Optimization
+## ⚙️ بهینه‌سازی
 
-Random search (`max_tries=50`) over:
+جست‌وجوی تصادفی (`max_tries=50`) در فضای پارامترهای زیر:
 
-| Parameter | Search space |
+| پارامتر | بازه‌ی جست‌وجو |
 |---|---|
-| `rsi_period` | 10 – 20 (step 2) |
-| `bb_window` | 10 – 30 (step 5) |
-| `bb_std` | 1.5, 2.0, 2.5 |
-| `rsi_buy_threshold` | 30 – 45 (step 5) |
-| `rsi_sell_threshold` | 50 – 65 (step 5) |
-| `sl_atr_mult` | 1.0, 1.5, 2.0 |
-| `tp_atr_mult` | 2.0, 2.5, 3.0 |
+| `rsi_period` | ۱۰ تا ۲۰ (گام ۲) |
+| `bb_window` | ۱۰ تا ۳۰ (گام ۵) |
+| `bb_std` | 1.5، 2.0، 2.5 |
+| `rsi_buy_threshold` | ۳۰ تا ۴۵ (گام ۵) |
+| `rsi_sell_threshold` | ۵۰ تا ۶۵ (گام ۵) |
+| `sl_atr_mult` | 1.0، 1.5، 2.0 |
+| `tp_atr_mult` | 2.0، 2.5، 3.0 |
 
-Objective: maximize `Return [%]`. Results are also scored with a custom **SQN** (System Quality Number).
+هدف بهینه‌سازی: بیشینه‌کردن `Return [%]`. عملکرد هر اجرا با شاخص **SQN** (شاخص کیفیت سیستم) هم سنجیده می‌شود.
 
 ---
 
-## 📈 Results
+## 📈 نتایج
 
-| Market Condition | Return [%] | Sharpe Ratio | SQN |
+| وضعیت بازار | بازده (٪) | نسبت شارپ | SQN |
 |---|---:|---:|---:|
-| Downward | −0.55 | −0.22 | −0.25 |
-| Upward | −1.01 | −0.72 | −0.76 |
-| Sideways | −0.47 | −0.23 | −0.27 |
-| **Optimization** | **+2.04** | **0.71** | **1.07** |
+| نزولی | −0.55 | −0.22 | −0.25 |
+| صعودی | −1.01 | −0.72 | −0.76 |
+| نوسانی | −0.47 | −0.23 | −0.27 |
+| **بهینه‌شده** | **+2.04** | **0.71** | **1.07** |
 
-With default parameters the strategy loses slightly in every single regime, while the optimized parameter set turns it profitable on the combined data — showing how sensitive mean-reversion systems are to their parameters (and why out-of-sample validation is the natural next step).
+با پارامترهای پیش‌فرض، استراتژی در هر سه وضعیت بازار زیان اندکی دارد؛ اما مجموعه‌پارامترهای بهینه‌شده آن را روی داده‌ی تلفیقی سودده می‌کند. این نتیجه نشان می‌دهد استراتژی‌های بازگشت به میانگین چقدر به پارامترهایشان حساس‌اند و چرا اعتبارسنجی خارج از نمونه (Out-of-Sample) قدم منطقی بعدی است.
 
 <p align="center">
-  <img src="results/result_optimization_equity.png" width="48%" alt="Equity curve — optimized">
-  <img src="results/result_heatmap.png" width="48%" alt="Metric correlation heatmap">
+  <img src="results/result_optimization_equity.png" width="48%" alt="نمودار رشد سرمایه — نسخه‌ی بهینه">
+  <img src="results/result_heatmap.png" width="48%" alt="هیت‌مپ همبستگی شاخص‌ها">
 </p>
 
 <details>
-<summary><b>More charts (per regime)</b></summary>
+<summary><b>نمودارهای بیشتر (به تفکیک وضعیت بازار)</b></summary>
 
-| Regime | Equity curve | Trade returns |
+| وضعیت | نمودار رشد سرمایه | باکس‌پلات بازده معاملات |
 |---|---|---|
-| Upward | ![](results/result_upward_equity.png) | ![](results/result_upward_boxplot.png) |
-| Downward | ![](results/result_downward_equity.png) | ![](results/result_downward_boxplot.png) |
-| Sideways | ![](results/result_sideways_equity.png) | ![](results/result_sideways_boxplot.png) |
-| Optimization | ![](results/result_optimization_equity.png) | ![](results/result_optimization_boxplot.png) |
+| صعودی | ![](results/result_upward_equity.png) | ![](results/result_upward_boxplot.png) |
+| نزولی | ![](results/result_downward_equity.png) | ![](results/result_downward_boxplot.png) |
+| نوسانی | ![](results/result_sideways_equity.png) | ![](results/result_sideways_boxplot.png) |
+| بهینه‌شده | ![](results/result_optimization_equity.png) | ![](results/result_optimization_boxplot.png) |
 
 </details>
 
-An interactive Bokeh chart of the optimized run (entries, exits, equity and P&L) is in [`results/MyStrategy.html`](results/MyStrategy.html) — download and open it in a browser.
+نمودار تعاملی اجرای بهینه‌شده (نقاط ورود و خروج، رشد سرمایه و سود/زیان) در فایل [`results/MyStrategy.html`](results/MyStrategy.html) قرار دارد؛ آن را دانلود کنید و در مرورگر باز کنید.
 
 ---
 
-## 🗂️ Project Structure
+## 🗂️ ساختار پروژه
+
+</div>
 
 ```
 .
-├── strategy_backtest.py        # Strategy, data loading, backtesting, plotting
+├── strategy_backtest.py        # استراتژی، بارگذاری داده، بک‌تست و رسم نمودار
 ├── requirements.txt
 ├── data/
 │   ├── btc-downward.csv
 │   ├── btc-upward.csv
 │   ├── btc-sideways.csv
-│   └── btc-opt.csv             # Full 1h BTC history (2018 →), reference data
+│   └── btc-opt.csv             # تاریخچه‌ی کامل ۱ ساعته‌ی بیت‌کوین (از ۲۰۱۸)
 ├── results/
 │   ├── market_analysis_metrics.csv
 │   ├── result_*_equity.png
 │   ├── result_*_boxplot.png
 │   ├── result_heatmap.png
-│   └── MyStrategy.html         # Interactive chart
+│   └── MyStrategy.html         # نمودار تعاملی
 └── docs/
-    └── Strategy_Report.docx    # Full project report (Persian)
+    └── Strategy_Report.docx    # گزارش کامل پروژه
 ```
+
+<div dir="rtl">
 
 ---
 
-## 🚀 Getting Started
+## 🚀 نحوه‌ی اجرا
+
+</div>
 
 ```bash
-git clone <this-repo-url>
-cd <repo-folder>
+git clone https://github.com/caralofov-netizen/crypto-trading-strategy-backtest.git
+cd crypto-trading-strategy-backtest
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python strategy_backtest.py
 ```
 
-The script writes `market_analysis_metrics.csv`, the PNG charts and `MyStrategy.html` to the working directory.
+<div dir="rtl">
 
-> **Note:** `pandas_ta` may need an older NumPy/pandas on recent Python versions. If installation fails, try Python 3.10–3.11.
+اسکریپت فایل `market_analysis_metrics.csv`، نمودارهای PNG و فایل `MyStrategy.html` را در پوشه‌ی جاری ذخیره می‌کند.
 
----
-
-## 🔭 Future Improvements
-
-- Trend filter (ADX / EMA) to avoid entries in directionless markets
-- Trailing stop-loss to lock in profits
-- Volume filter — trade only on above-average volume
-- Indicator ensembles (MACD, Stochastic RSI)
-- Walk-forward / out-of-sample validation of the optimized parameters
+> **نکته:** کتابخانه‌ی `pandas_ta` ممکن است روی نسخه‌های جدید پایتون به نسخه‌ی قدیمی‌تر NumPy یا pandas نیاز داشته باشد. اگر نصب با خطا مواجه شد، از پایتون ۳٫۱۰ یا ۳٫۱۱ استفاده کنید.
 
 ---
 
-## 👥 Team
+## 🔭 پیشنهادهایی برای بهبود
 
-Mahya Hamidi · Sepehr Azani · Fatemeh Soltanpour
-
-Course: Computer Programming — Instructor: Dr. Ali Yeganeh
+- افزودن فیلتر روند (ADX یا EMA) برای جلوگیری از ورود در بازارهای بدون روند
+- استفاده از حد ضرر شناور (Trailing Stop) برای حفظ سود
+- فیلتر حجم — ورود فقط وقتی حجم معاملات بالاتر از میانگین است
+- ترکیب با اندیکاتورهای دیگر مثل MACD یا Stochastic RSI
+- اعتبارسنجی Walk-Forward و خارج از نمونه برای پارامترهای بهینه
 
 ---
 
-## ⚠️ Disclaimer
+## 👥 اعضای گروه
 
-This project is for educational purposes only and is **not financial advice**. Past backtest performance does not guarantee future results.
+محیا حمیدی · سپهر اذانی · فاطمه سلطانپور
+
+درس برنامه‌نویسی کامپیوتر — استاد: دکتر علی یگانه
+
+---
+
+## ⚠️ سلب مسئولیت
+
+این پروژه صرفاً جنبه‌ی آموزشی دارد و **توصیه‌ی مالی نیست**. عملکرد گذشته در بک‌تست، تضمینی برای نتایج آینده نیست.
+
+</div>
